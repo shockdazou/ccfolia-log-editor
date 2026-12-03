@@ -202,8 +202,42 @@ function refreshChapterJump(){
   if(el){el.classList.add('chapter-target');el.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>el.classList.remove('chapter-target'),2400)}
  });list.append(btn)}
 }
-function refreshTabManager(){const select=$('manageTab'),selected=select.value;const tabs=[...new Set(rows.map(r=>r.tab))];select.innerHTML='<option value="">タブを選択</option>'+tabs.map(t=>`<option value="${esc(t)}">${esc(t)}${hiddenTabs.has(t)?'（非表示）':''}</option>`).join('');select.value=tabs.includes(selected)?selected:'';const tab=select.value;const count=rows.filter(r=>r.tab===tab).length;$('tabCount').textContent=tab?`${count} 件の発言・${hiddenTabs.has(tab)?'非表示中':'表示中'}`:'タブを選んでください';$('toggleTab').textContent=tab&&hiddenTabs.has(tab)?'再表示する':'非表示にする';$('toggleTab').disabled=!tab;$('deleteTab').disabled=!tab;const colorInput=$('v38TabColor');if(colorInput){colorInput.disabled=!tab||isMainTab(tab);colorInput.value=/^#[0-9a-f]{6}$/i.test(design.tabColors?.[tab]||'')?design.tabColors[tab]:'#bb7093';$('v38SetTabColor').disabled=!tab||isMainTab(tab);$('v38ResetTabColor').disabled=!tab||isMainTab(tab)}}
+function refreshTabManager(){const renameList=$('bulkTabRenameList');if(renameList&&JSON.stringify([...renameList.querySelectorAll('input')].map(i=>i.dataset.oldTab))!==JSON.stringify([...new Set(rows.map(r=>r.tab))]))refreshTabRename();const select=$('manageTab'),selected=select.value;const tabs=[...new Set(rows.map(r=>r.tab))];select.innerHTML='<option value="">タブを選択</option>'+tabs.map(t=>`<option value="${esc(t)}">${esc(t)}${hiddenTabs.has(t)?'（非表示）':''}</option>`).join('');select.value=tabs.includes(selected)?selected:'';const tab=select.value;const count=rows.filter(r=>r.tab===tab).length;$('tabCount').textContent=tab?`${count} 件の発言・${hiddenTabs.has(tab)?'非表示中':'表示中'}`:'タブを選んでください';$('toggleTab').textContent=tab&&hiddenTabs.has(tab)?'再表示する':'非表示にする';$('toggleTab').disabled=!tab;$('deleteTab').disabled=!tab;const colorInput=$('v38TabColor');if(colorInput){colorInput.disabled=!tab||isMainTab(tab);colorInput.value=/^#[0-9a-f]{6}$/i.test(design.tabColors?.[tab]||'')?design.tabColors[tab]:'#bb7093';$('v38SetTabColor').disabled=!tab||isMainTab(tab);$('v38ResetTabColor').disabled=!tab||isMainTab(tab)}}
 $('manageTab').onchange=refreshTabManager;
+// タブ名の一括変更（既存のタブ管理内に追加）
+function refreshTabRename(){
+ const list=$('bulkTabRenameList');if(!list)return;
+ const tabs=[...new Set(rows.map(r=>r.tab))];
+ list.replaceChildren();
+ for(const tab of tabs){
+  const label=document.createElement('label');label.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;margin:8px 0';
+  const name=document.createElement('span');name.textContent=tab;name.style.overflowWrap='anywhere';
+  const input=document.createElement('input');input.type='text';input.value=tab;input.dataset.oldTab=tab;input.setAttribute('aria-label',tab+' の変更後の名前');input.style.cssText='width:100%;min-width:0;box-sizing:border-box';
+  label.append(name,input);list.append(label);
+ }
+ $('bulkTabRenameApply').disabled=!tabs.length;
+}
+function applyTabRename(){
+ const inputs=[...$('bulkTabRenameList').querySelectorAll('input')];
+ const map=new Map(inputs.map(i=>[i.dataset.oldTab,i.value===i.dataset.oldTab?i.value:i.value.trim()]));
+ if([...map.values()].some(t=>!t.trim())){alert('空欄のタブ名は設定できません。');return;}
+ if(new Set(map.values()).size!==map.size){alert('変更後のタブ名が重複しています。別々の名前を指定してください。');return;}
+ const count=[...map].filter(([a,b])=>a!==b).length;if(!count)return;
+ if(editing!==null){alert('編集中の発言を確定またはキャンセルしてから、タブ名を変更してください。');return;}
+ const rename=t=>map.has(t)?map.get(t):t;
+ const selected=$('manageTab').value,filter=$('tabFilter').value;
+ snapshot();
+ rows=rows.map(r=>map.has(r.tab)?{...r,tab:rename(r.tab)}:r);
+ hiddenTabs=new Set([...hiddenTabs].map(rename));
+ design.tabColors=Object.fromEntries(Object.entries(design.tabColors||{}).filter(([t])=>!map.has(t)||map.get(t)===t).map(([t,c])=>[rename(t),c]).concat(Object.entries(design.tabColors||{}).filter(([t])=>map.has(t)&&map.get(t)!==t).map(([t,c])=>[rename(t),c])));
+ if(magnetStart)magnetStart={...magnetStart,tab:rename(magnetStart.tab)};
+ editing=null;
+ refreshFilters();refreshTabManager();$('tabFilter').value=rename(filter);$('manageTab').value=rename(selected);
+ render();refreshTabRename();scheduleAutosave();scheduleLivePreview();showNotice(count+' 件のタブ名を変更しました');
+}
+$('bulkTabRenameApply').onclick=applyTabRename;
+$('bulkTabRename').addEventListener('toggle',()=>{if($('bulkTabRename').open)refreshTabRename()});
+
 $('v38SetTabColor').onclick=()=>{const t=$('manageTab').value;if(!t||isMainTab(t))return;snapshot();design.tabColors??={};design.tabColors[t]=$('v38TabColor').value;render();showNotice('「'+t+'」のタブ色を設定しました')};$('v38ResetTabColor').onclick=()=>{const t=$('manageTab').value;if(!t||isMainTab(t))return;snapshot();design.tabColors??={};delete design.tabColors[t];render();showNotice('「'+t+'」のタブ色を解除しました')};
 $('toggleTab').onclick=()=>{const t=$('manageTab').value;if(!t)return;snapshot();if(hiddenTabs.has(t))hiddenTabs.delete(t);else hiddenTabs.add(t);page=0;render()};
 $('deleteTab').onclick=()=>{const t=$('manageTab').value;if(!t)return;const count=rows.filter(r=>r.tab===t).length;if(!confirm(`「${t}」の発言 ${count} 件をすべて削除します。元に戻す機能はありますが、保存後は復元できません。続けますか？`))return;snapshot();rows=rows.filter(r=>r.tab!==t);hiddenTabs.delete(t);render()};
@@ -232,7 +266,7 @@ for(const node of nodes){
  if(node.nodeType===1 && node.tagName==='HR')continue;
  (blocks[section] ||= []).push(node);
 }
-function showPanel(which){currentPanel=which;const container=$('menuPanel');container.replaceChildren(...(blocks[which]||[]));document.querySelectorAll('.menu-nav button').forEach(b=>b.classList.toggle('selected',b.dataset.panel===which));if(which==='tabs')refreshTabManager();if(which==='speakers')refreshSpeakers();if(which==='suffix')updateSuffixPreview();}
+function showPanel(which){currentPanel=which;const container=$('menuPanel');container.replaceChildren(...(blocks[which]||[]));document.querySelectorAll('.menu-nav button').forEach(b=>b.classList.toggle('selected',b.dataset.panel===which));if(which==='tabs'){refreshTabManager();refreshTabRename();}if(which==='speakers')refreshSpeakers();if(which==='suffix')updateSuffixPreview();}
 function openMenu(which='tabs'){$('menuOverlay').classList.remove('hidden');showPanel(which)}
 function closeMenu(){ $('menuOverlay').classList.add('hidden') }
 function showNotice(message){let el=$('editNotice');if(!el){el=document.createElement('div');el.id='editNotice';el.setAttribute('role','status');const work=$('work');work.insertBefore(el,work.firstChild)}el.textContent=message;el.classList.remove('hidden')}
