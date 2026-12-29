@@ -55,7 +55,9 @@ function parseOfficialHTML(source){
   const person=el.querySelector('.speaker');
   const label=el.querySelector('.channel-name')?.textContent||'';
   const name=(person?.textContent||'').trim();
-  const txt=textWithBreaks(el.querySelector('.message-text'));
+  const messageText=textWithBreaks(el.querySelector('.message-text'));
+  const rollResult=textWithBreaks(el.querySelector('.roll-result'));
+  const txt=[messageText,rollResult].filter(Boolean).join('\n');
   const rgb=person?.style.getPropertyValue('--speaker-color').trim()||'#aeb6ff';
   const color=/^#[0-9a-f]{6}$/i.test(rgb)?rgb:'#aeb6ff';
   const avatar=el.querySelector('.avatar');
